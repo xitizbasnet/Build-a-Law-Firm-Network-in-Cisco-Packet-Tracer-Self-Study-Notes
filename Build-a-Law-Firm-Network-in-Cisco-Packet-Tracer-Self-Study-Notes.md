@@ -440,7 +440,11 @@ L3-SW1(config)# ip ssh version 2
 
 L3-SW1(config)# line vty 0 15
 L3-SW1(config-line)# login local
-L3-SW1(config-line)# transport input ssh 
+L3-SW1(config-line)# transport input ssh
+
+L3-SW1(config-line)# exit
+
+L3-SW1(config-line)# end 
 ```
 
 | Command | Purpose |
@@ -455,15 +459,46 @@ L3-SW1(config-line)# transport input ssh
 > **Warning**
 > Do not use example or publicly demonstrated passwords (such as `Cisco123!`) in a production environment. Use a strong, unique administrative password.
 
+
+### Router
+
+We are going to make the no shutdown interface in the Router R1
+
+
+```
+Router > enable
+
+Router# configure terminal
+
+Router(config)# innterface f0/1
+
+Router(config-if)# no shutdown
+
+Router(config-if)# end
+```
+
+
 ### 6. Configure the Trunk Between the Multilayer Switch and Access Switch
 
 Multiple VLANs need to travel between the two switches over a single physical connection. This requires a trunk link.
 
 ```
-interface <trunk-interface>
- switchport trunk encapsulation dot1q
- switchport mode trunk
- switchport trunk allowed vlan 10,20,30,40,50,60,99
+L3-SW1# configure terminal
+
+L3-SW1(config)# interface gigabitEthernet0/2
+
+L3-SW1(config-if)# description TRUNK_TO_ACESS_SW1
+
+L3-SW1(config-if)# switchport trunk encapsulation dot1q
+
+L3-SW1(config-if)# switchport mode trunk
+
+L3-SW1(config-if)# switchport trunk allowed vlan 10,20,30,40,50,60,99
+
+L3-SW1(config-if)# no shutdown
+
+L3-SW1(config-if)# exit
+
 ```
 
 > **Note**
@@ -474,8 +509,27 @@ Apply the matching trunk configuration on the access switch side of the same lin
 Verify the trunk is operational:
 
 ```
-show interfaces trunk
+L3-SW1(config)# do show interfaces trunk
 ```
+
+### Expected Output
+
+```
+L3-SW1(config)#do show interface trunk
+Port      Mode         Encapsulation  Status       Native vlan
+Gi0/2     on           802.1q         trunking     1
+
+Port      Vlans allowed on trunk
+Gi0/2     10,20,30,40,50,60,99
+
+Port      Vlans allowed and active in management domain
+Gi0/2     10,20,30,40,50,60,99
+
+Port      Vlans in spanning tree forwarding state and not pruned
+Gi0/2     99
+
+```
+
 
 ### 7. Configure the Routed Link to the Edge Router
 
@@ -484,18 +538,32 @@ The connection between the multilayer switch and the edge router is a Layer 3 ro
 **On `L3-SW1`:**
 
 ```
-interface <routed-interface>
- no switchport
- ip address 10.0.0.2 255.255.255.252
- no shutdown
+L3-SW1(config)# interface gigabitEthernet0/1
+
+L3-SW1(config-if)# description ROUTER_LINK_TO_EDGE_R1
+
+L3-SW1(config-if)# no switchport
+
+L3-SW1(config-if)# ip address 10.0.0.2 255.255.255.252
+
+L3-SW1(config-if)# no shutdown
+
+L3-SW1(config-if)# exit
+
 ```
 
 **On the edge router:**
 
 ```
-interface <router-interface>
- ip address 10.0.0.1 255.255.255.252
- no shutdown
+Router> enable
+
+Router# configure terminal
+
+Router(config)# interface f0/1
+
+Router(config-if)# ip address 10.0.0.1 255.255.255.252
+
+Router(config-if)#exit
 ```
 
 ### 8. Configure Default Routing
@@ -503,60 +571,185 @@ interface <router-interface>
 **On `L3-SW1`** — send any traffic not already in the routing table toward the edge router:
 
 ```
-ip route 0.0.0.0 0.0.0.0 10.0.0.1
+L3-SW1> enable
+
+L3-SW1# configure terminal
+
+L3-SW1(config)# ip route 0.0.0.0 0.0.0.0 10.0.0.1
+
+L3-SW1(config)# exit
 ```
 
 Verify the route:
 
 ```
-show ip route
-```
+L3-SW1(config)# show ip route
+ 
+Codes: C - connected, S - static, I - IGRP, R - RIP, M - mobile, B - BGP
+       D - EIGRP, EX - EIGRP external, O - OSPF, IA - OSPF inter area
+       N1 - OSPF NSSA external type 1, N2 - OSPF NSSA external type 2
+       E1 - OSPF external type 1, E2 - OSPF external type 2, E - EGP
+       i - IS-IS, L1 - IS-IS level-1, L2 - IS-IS level-2, IA - IS-IS inter area
+       * - candidate default, U - per-user static route, o - ODR
+       P - periodic downloaded static route
 
-**On the edge router** — rather than creating a separate static route for every internal `/24` VLAN, use a single summary route back to the internal address space:
+Gateway of last resort is 10.0.0.1 to network 0.0.0.0
 
-```
-ip route 192.168.0.0 255.255.0.0 10.0.0.2
+     10.0.0.0/30 is subnetted, 1 subnets
+C       10.0.0.0 is directly connected, GigabitEthernet0/1
+C    192.168.10.0/24 is directly connected, Vlan10
+C    192.168.20.0/24 is directly connected, Vlan20
+C    192.168.30.0/24 is directly connected, Vlan30
+C    192.168.40.0/24 is directly connected, Vlan40
+C    192.168.50.0/24 is directly connected, Vlan50
+C    192.168.60.0/24 is directly connected, Vlan60
+C    192.168.99.0/24 is directly connected, Vlan99
+S*   0.0.0.0/0 [1/0] via 10.0.0.1
+
+L3-SW1#
 ```
 
 ### 9. Base Configuration — Access Switch
 
 ```
-enable
-configure terminal
-hostname ACCESS-SW1
-no ip domain-lookup
+Switch> enable
+
+Switch# configure terminal
+
+Switch(config)# hostname ACCESS-SW1
+ 
+ACCESS-SW1(config)# no ip domain-lookup
 ```
 
 Recreate the same VLAN IDs and names used on `L3-SW1`. Creating a VLAN on one switch does not automatically create it on another switch — each switch must independently know about the VLANs it will carry.
 
 ```
-vlan 10
- name Attorneys
-vlan 20
- name Paralegal
-vlan 30
- name Reception
-vlan 40
- name Printer
-vlan 50
- name Guest_WiFi
-vlan 60
- name Voice
-vlan 99
- name Management
+ACCESS-SW1(config)# vlan 10
+ACCESS-SW1(config-vlan)# name Attorneys
+ACCESS-SW1(config-vlan)# exit
+
+ACCESS-SW1(config)# vlan 20
+ACCESS-SW1(config-vlan)# name Paralegal
+ACCESS-SW1(config-vlan)# exit
+
+ACCESS-SW1(config)# vlan 30
+ACCESS-SW1(config-vlan)# name Reception
+ACCESS-SW1(config-vlan)# exit
+
+ACCESS-SW1(config)# vlan 40
+ACCESS-SW1(config-vlan)# name Printer
+ACCESS-SW1(config-vlan)# exit
+
+ACCESS-SW1(config)# vlan 50
+ACCESS-SW1(config-vlan)# name Guest-WiFi
+ACCESS-SW1(config-vlan)# exit
+
+ACCESS-SW1(config)# vlan 60
+ACCESS-SW1(config-vlan)# name Voice
+ACCESS-SW1(config-vlan)# exit
+
+ACCESS-SW1(config)# vlan 99
+ACCESS-SW1(config-vlan)# name Management
+ACCESS-SW1(config-vlan)# exit
+
+ACCESS-SW1(config)#do show vlan brief
+
+VLAN Name                             Status    Ports
+---- -------------------------------- --------- -------------------------------
+1    default                          active    Fa0/1, Fa0/2, Fa0/3, Fa0/4
+                                                Fa0/5, Fa0/6, Fa0/7, Fa0/8
+                                                Fa0/9, Fa0/10, Fa0/11, Fa0/12
+                                                Fa0/13, Fa0/14, Fa0/15, Fa0/16
+                                                Fa0/17, Fa0/18, Fa0/19, Fa0/20
+                                                Fa0/21, Fa0/22, Fa0/23, Fa0/24
+                                                Gig0/1
+10   ATTORNEYS                        active
+20   PARALEGAL                        active
+30   RECEPTION                        active
+40   PRINTER                          active
+50   GUEST_WIFI                       active
+60   VOICE                            active
+99   MANAGEMENT                       active
+1002 fddi-default                     active
+1003 token-ring-default               active
+1004 fddinet-default                  active
+1005 trnet-default                    active
+
+ACCESS-SW1(config)#
 ```
 
 Assign the access switch a management address on VLAN 99 and configure its default gateway (as a Layer 2 switch, this determines where it sends management traffic destined outside its local subnet):
 
 ```
-interface vlan 99
- ip address 192.168.99.2 255.255.255.0
- no shutdown
+ACCESS-SW1(config)# interface vlan 99
 
-ip default-gateway 192.168.99.1
+ACCESS-SW1(config-if)# ip address 192.168.99.2 255.255.255.0
+
+ACCESS-SW1(config-if)# no shutdown
+
+ACCESS-SW1(config-if)# exit
+
+ACCESS-SW1(config)# ip default-gateway 192.168.99.1
+
+ACCESS-SW1(config)# ip domain-name lawoffice.local
+
+ACCESS-SW1(config)# username admin privilege 15 secret Cisco123!
+
+ACCESS-SW1(config)# crypto key generate rsa
+
+How many bits in the modulus [512]: 1024
+
+ACCESS-SW1(config)# ip ssh version 2
+
+ACCESS-SW1(config)# line vty 0 15
+
+ACCESS-SW1(config-line)# login local
+
+ACCESS-SW1(config-line)#transport input ssh
+
+ACCESS-SW1(config-line)# exit
+
+ACCESS-SW1(config-line)# end 
+
+
 ```
 
-Apply the same SSH-based secure management configuration described in [Secure Remote Management (SSH)](#5-secure-remote-management-ssh).
+Apply the same SSH-based secure management configuration described in Secure Remote Management (SSH)
+
+### configuring the TRUNK TO L3-SW1
+
+```
+ACCESS-SW1> enable
+
+ACCESS-SW1# configure terminal
+
+ACCESS-SW1(config)# interface gigabitEthernet0/2
+
+ACCESS-SW1(config-if)# description TRUNK_TO_L3_SW!
+
+ACCESS-SW1(config-if)# switchport mode trunk
+
+ACCESS-SW1(config-if)# switchport trunk allowed vlan 10,20,30,40,50,60,99
+
+ACCESS-SW1(config-if)# no shutdown
+
+ACCESS-SW1(config-if)# exit
+
+ACCESS-SW1(config)# do show interface trunk
+
+Port      Mode         Encapsulation  Status       Native vlan
+Gi0/2     on           802.1q         trunking     1
+
+Port      Vlans allowed on trunk
+Gi0/2     10,20,30,40,50,60,99
+
+Port      Vlans allowed and active in management domain
+Gi0/2     10,20,30,40,50,60,99
+
+Port      Vlans in spanning tree forwarding state and not pruned
+Gi0/2     99   
+
+```
 
 ### 10. Configure Endpoint-Facing Access Ports
 
@@ -567,12 +760,29 @@ The IP phone connects to the access switch. The computer then connects to the PC
 Because all three attorney offices use an identical configuration, `interface range` is used to apply the configuration to all three ports at once.
 
 ```
-interface range fastethernet0/1 - 3
- switchport mode access
- switchport access vlan 10
- switchport voice vlan 60
- spanning-tree portfast
+ACCESS-SW1> enable
+
+ACCESS-SW1# configure terminal
+
+ACCESS-SW1(config)# interface range fastEthernet0/1 - 3
+
+ACCESS-SW1(config-if-range)# description ATTORNEY_PHONE_AND_PC
+
+ACCESS-SW1(config-if-range)# switchport mode access
+
+ACCESS-SW1(config-if-range)# switchport access vlan 10
+
+ACCESS-SW1(config-if-range)# switchport voice vlan 60
+
+ACCESS-SW1(config-if-range)# spanning-tree portfast
+
+ACCESS-SW1(config-if-range)# exit
 ```
+### Traffic Separation
+| Device	|  VLAN  |
+| Attorney PC	|  VLAN 10  |
+| Attorney Phone	|  VLAN 60  |
+
 
 | Command | Purpose |
 |---|---|
@@ -588,21 +798,35 @@ interface range fastethernet0/1 - 3
 Identical configuration, with the data VLAN changed to VLAN 20. The phone remains on the shared Voice VLAN.
 
 ```
-interface <paralegal-port>
- switchport mode access
- switchport access vlan 20
- switchport voice vlan 60
- spanning-tree portfast
+ACCESS-SW1(config)# interface fastEthernet0/4
+
+ACCESS-SW1(config-if)# description PARALEGAL_PHONE_AND_PC
+
+ACCESS-SW1(config-if)# switchport mode access
+
+ACCESS-SW1(config-if)# switchport access vlan 20
+
+ACCESS-SW1(config-if)# switchport voice vlan 60
+
+ACCESS-SW1(config-if)# spanning-tree portfast
 ```
 
 #### Reception port
 
 ```
-interface <reception-port>
- switchport mode access
- switchport access vlan 30
- switchport voice vlan 60
- spanning-tree portfast
+ACCESS-SW1(config)# interface fastEthernet0/5
+
+ACCESS-SW1(config-if)# description RECEPTION_PHONE_AND_PC
+
+ACCESS-SW1(config-if)# switchport mode access
+
+ACCESS-SW1(config-if)# switchport access vlan 30
+
+ACCESS-SW1(config-if)# switchport voice vlan 60
+
+ACCESS-SW1(config-if)# spanning-tree portfast
+
+ACCESS-SW1(config-if)# exit
 ```
 
 > **Note**
@@ -611,24 +835,56 @@ interface <reception-port>
 ### 11. Configure the Printer Port
 
 ```
-interface fastethernet0/6
- switchport mode access
- switchport access vlan 40
+ACCESS-SW1# configure terminal
+ 
+ACCESS-SW1(config)# interface fastEthernet0/6
+
+ACCESS-SW1(config)# description OFFICE_PRINTER
+
+ACCESS-SW1(config-if)# switchport mode access
+
+ACCESS-SW1(config-if)# switchport access vlan 40
+
+ACCESS-SW1(config-if)# spanning-tree portfast
+
+ACCESS-SW1(config-if)# exit
 ```
+
+### Printer Settings:
 
 The printer itself is assigned a static IP address rather than using DHCP:
 
 - **Printer IP address:** 192.168.40.10
 - **Subnet mask:** 255.255.255.0
 - **Default gateway:** 192.168.40.1
+- **DNS Server:** 8.8.8.8
 
 ### 12. Configure the Wireless Access Point Port (Guest Wi-Fi)
 
 ```
-interface <ap-port>
- switchport mode access
- switchport access vlan 50
+ACCESS-SW1> enable
+
+ACCESS-SW1# configure terminal
+
+ACCESS-SW1(config)# interface fastEthernet0/7
+
+ACCESS-SW1(config)# description GUEST_WIFI_AP
+
+ACCESS-SW1(config-if)# switchport mode access
+
+ACCESS-SW1(config-if)# switchport access vlan 50
+
+ACCESS-SW1(config-if)# spanning-tree portfast
+
+ACCESS-SW1(config-if)# exit
 ```
+
+### Access Point
+
+-**SSID:** LawOffice-Guest
+-**WPA2-PSk:** PSK Pass Phrase: Cisco123!
+
+
 
 > **Note**
 > In this lab, the port connecting the wireless access point is placed directly into VLAN 50 (Guest Wi-Fi). In a real-world deployment, a business-grade access point can typically broadcast multiple SSIDs and map each one to a different VLAN — for example, a secured internal SSID for employees and a separate guest SSID for visitors — from a single physical access point.
@@ -636,9 +892,11 @@ interface <ap-port>
 ### 13. Verify the Access Switch Configuration
 
 ```
-show vlan brief
-show interfaces trunk
-show interfaces switchport
+ACCESS-SW1(config-if)# show vlan brief
+
+ACCESS-SW1(config-if)# show interfaces trunk
+
+ACCESS-SW1(config-if)# show interfaces switchport
 ```
 
 | Command | Verifies |
@@ -650,30 +908,89 @@ show interfaces switchport
 ### 14. Base Configuration — Edge Router
 
 ```
-enable
-configure terminal
-hostname EDGE-RTR
-no ip domain-lookup
+Router> enable
+Router#
+
+Router# configure terminal
+Router(config)#
+
+Router(config)# hostname EDGE-R1
+EDGE-R1(config)#
+
+EDGE-R1(config)# no ip domain-lookup 
 ```
 
-Verify the routed interface configured in [Configure the Routed Link to the Edge Router](#7-configure-the-routed-link-to-the-edge-router):
+Verify the routed interface configured in Configure the Routed Link to the Edge Router 
 
 ```
-show ip route
+EDGE-R1(config)# do show ip route
+
+EDGE-R1(config)# ip route 192.168.0.0 255.255.0.0 10.0.0.2
+
+EDGE-R1(config)# exit
+
+EDGE-R1# do show ip route
 ```
 
 At this stage, the router will show directly connected networks but will not yet have a route back to the internal `192.168.0.0/16` address space until the summary static route from step 8 is applied.
+
+### Note: Now the PC will automatically get the IP Address automatically.
+
+### Excepted Output
+
+```
+IPv4 Address: 192.168.10.21
+Subnet Mask: 255.255.255.0
+Default Gateway: 192.168.10.1
+DNS Server: 8.8.8.8
+```
+
+### Lets check the DHCP Leases in the L3-SW1
+
+```
+L3-SW1> enable
+
+L3-SW1# show ip dhcp binding
+
+IP address      Client-ID/              Lease expiration        Type
+                Hardware address
+192.168.10.21   0009.7C50.CA6A          --                      Automatic
+192.168.10.22   0001.4330.8875          --                      Automatic
+192.168.10.23   0020.F909.B764          --                      Automatic
+192.168.20.21   0001.C77B.775E          --                      Automatic
+192.168.50.22   0020.B084.A2B7          --                      Automatic
+192.168.50.24   000A.4145.AA99          --                      Automatic
+192.168.50.26   0002.1631.E95A          --                      Automatic
+192.168.60.22   0002.1725.6B90          --                      Automatic
+192.168.60.21   0060.5CE0.C5B7          --                      Automatic
+192.168.60.23   0020.B020.A577          --                      Automatic
+192.168.60.25   0001.9622.2354          --                      Automatic
+192.168.60.24   000A.41D9.13C8          --                      Automatic
+192.168.30.31   00D0.FF1F.4A2E          --                      Automatic
+
+L3-SW1#
+```
 
 ### 15. Configure Cisco IP Telephony Services on the Edge Router
 
 For this small office, the edge router provides basic Cisco IP telephony call-processing functionality directly (rather than a dedicated call processing platform such as Cisco Unified Communications Manager).
 
 ```
-telephony-service
- max-ephones 5
- max-dn 5
- ip source-address 10.0.0.1 port 2000
- auto assign 1 to 5
+EDGE-R1# teleph
+
+EDGE-R1# Configure terminal
+
+EDGE-R1(config)# telephony-service
+
+EDGE-R1(config-telephony)# max-ephones 5
+
+ EDGE-R1(config-telephony)# max-dn 5
+
+ EDGE-R1(config-telephony)#  ip source-address 10.0.0.1 port 2000
+
+ EDGE-R1(config-telephony)#  auto assign 1 to 5
+
+EDGE-R1(config-telephony)#  exit
 ```
 
 | Command | Purpose |
@@ -684,34 +1001,47 @@ telephony-service
 | `ip source-address 10.0.0.1 port 2000` | Ties the service to the address supplied via DHCP option 150; port 2000 is used by SCCP (Skinny Client Control Protocol) |
 | `auto assign 1 to 5` | Automatically associates directory numbers with phones as they register |
 
-Create the directory numbers (extensions) for each phone:
+### Create the directory numbers (extensions) for each phone:
 
+### Extension 1001
 ```
-ephone-dn 1
- number 101
+EDGE-R1(config)#  ephone-dn 1
+EDGE-R1(config-ephone-dn)# number 1001
+EDGE-R1(config-ephone-dn)# exit
+```
 
-ephone-dn 2
- number 102
+### Extension 1002
+```
+EDGE-R1(config)#  ephone-dn 2
+EDGE-R1(config-ephone-dn)# number 1002
+EDGE-R1(config-ephone-dn)# exit
+```
 
-ephone-dn 3
- number 103
+### Extension 1003
+```
+EDGE-R1(config)#  ephone-dn 3
+EDGE-R1(config-ephone-dn)# number 1003
+EDGE-R1(config-ephone-dn)# exit
+```
 
-ephone-dn 4
- number 104
+### Extension 1004
+```
+EDGE-R1(config)#  ephone-dn 4
+EDGE-R1(config-ephone-dn)# number 1004
+EDGE-R1(config-ephone-dn)# exit
+```
 
-ephone-dn 5
- number 105
+### Extension 1005
+```
+EDGE-R1(config)#  ephone-dn 5
+EDGE-R1(config-ephone-dn)# number 1005 
+EDGE-R1(config-ephone-dn)# exit
 ```
 
 > **Note**
 > The source material confirms extension `101` explicitly and states the same command pattern is repeated for all five phones. Extensions `102`–`105` are shown here following that same numbering pattern; verify the exact extension numbers against your own deployment records.
 
-Verify phone registration:
-
-```
-show ephone
-show telephony-service
-```
+###  Verify phone registration:
 
 Each phone should appear as registered with its assigned extension.
 
@@ -740,19 +1070,34 @@ Perform the following checks to confirm the network is functioning as designed:
 
 By default, VLANs provide segmentation, but the multilayer switch is configured to route between all VLANs — including the Guest Wi-Fi VLAN. Without additional restrictions, a device on Guest Wi-Fi (VLAN 50) can reach internal resources such as attorney workstations and the office printer. This is not acceptable for a law office handling confidential client information.
 
+### Create ACL
+
 Create an extended access control list (ACL) to deny guest traffic from reaching internal networks while still permitting general outbound connectivity:
 
 ```
-ip access-list extended GUEST-RESTRICTIONS
- deny ip 192.168.50.0 0.0.0.255 192.168.0.0 0.0.255.255
- permit ip any any
+L3-SW1> enable
+
+L3-SW1# configure terminal
+
+L3-SW1(config)# ip access-list extended Guest_Restrictions
+
+L3-SW1(config-ext-nacl)# deny ip 192.168.50.0 0.0.0.255 192.168.0.0 0.0.255.255
+
+L3-SW1(config-ext-nacl)# permit ip 192.168.50.0 0.0.0.255 any
+
+L3-SW1(config-ext-nacl)# exit
 ```
+
+### Apply ACL to Guest VLAN
 
 Apply the ACL inbound on the Guest Wi-Fi VLAN interface, so guest traffic is filtered as it enters the multilayer switch before being routed elsewhere:
 
 ```
-interface vlan 50
- ip access-group GUEST-RESTRICTIONS in
+L3-SW1(config)# interface vlan 50
+
+L3-SW1(config-if)# ip access-group Guest_Restrictions in
+
+L3-SW1(config-if)# exit
 ```
 
 | ACL Statement | Effect |
@@ -766,10 +1111,39 @@ interface vlan 50
 Verify the ACL is functioning:
 
 ```
-show access-lists GUEST-RESTRICTIONS
+L3-SW1# show access-lists 
 ```
 
 The match counters next to the `deny` statement should increment as guest devices attempt to reach internal resources, confirming the ACL is actively filtering traffic rather than simply being present in the configuration.
+
+### Verifying Configuration
+
+```
+L3-SW1# show running-config 
+```
+
+### Save Configuration in L3-SW1
+
+```
+L3-SW1# copy running-config startup-config
+```
+
+
+### Save Configuration in Router
+
+```
+EDGE-R1> enable
+
+EDGE-R1# copy running-config startup-config
+```
+
+### Save Configuration in ACCESS Switch
+
+```
+ACCESS-SW1> enable
+
+ACCESS-SW1# copy running-config startup-config
+```
 
 ### Management Plane Security
 
@@ -815,11 +1189,3 @@ The match counters next to the `deny` statement should increment as guest device
 - SCCP (Skinny Client Control Protocol) — port 2000, used between Cisco IP phones and router-based call processing
 - 802.1Q — IEEE standard for VLAN tagging on trunk links
 
-## Additional Resources
-
-- [Overview](#-overview)
-- [Prerequisites](#-prerequisites)
-- [Configuration](#configuration)
-- [Validation](#validation)
-- [Security Considerations](#security-considerations)
-- [Troubleshooting](#troubleshooting)
